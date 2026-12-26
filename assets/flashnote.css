@@ -282,6 +282,21 @@ header[data-testid="stHeader"] { background: transparent; }
 .st-key-summary_card { background: #fffdf8; backdrop-filter: none; }
 .st-key-case_card { background: #f8e1e9; backdrop-filter: none; }
 .st-key-answer_face { background: #fff3cd; backdrop-filter: none; }
+.st-key-compact_topics {
+    padding: .85rem;
+    border: 1px solid #c7dbbc;
+    border-radius: 1rem;
+    background: #e7f2df;
+}
+.st-key-compact_topics h3 {
+    font-size: 1.05rem;
+    padding: 0;
+}
+.st-key-case_card .flashcard-question {
+    font-weight: 800;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
 @media (max-width: 430px) {
     .st-key-lesson_steps [data-testid="stButtonGroup"] [role="group"] {
         grid-template-columns: 1fr;

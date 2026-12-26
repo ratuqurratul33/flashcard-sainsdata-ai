@@ -1,3 +1,5 @@
+import csv
+import json
 import os
 from html import escape
 from random import sample
@@ -17,7 +19,7 @@ from flashnote import (
 
 st.set_page_config(page_title="Flashcard-Agent Belajar", page_icon="📒", layout="wide")
 load_dotenv(ROOT / ".env")
-st.html(ROOT / "flashnote.css")
+st.html(ROOT / "assets" / "flashnote.css")
 
 MODULE_LABELS = (
     ("Pengantar Sains Data", "Metodologi CRISP-DM", "compass"),
@@ -77,14 +79,45 @@ def show_agent_workflow(corpus, model):
         f"materi dan {web_count} catatan web. Pencarian judul memakai kemiripan Jaccard."
     )
     st.subheader("Hasil evaluasi NLP")
-    corpus_image = ROOT / "evaluasi_korpus.png"
-    metrics_image = ROOT / "evaluasi_metrik.png"
-    if corpus_image.is_file():
-        st.image(str(corpus_image), caption="Korpus dan subtopik uji per modul")
-    if metrics_image.is_file():
-        st.image(str(metrics_image), caption="Perbandingan TF-IDF dan MiniLM")
+    notebook = ROOT / "notebooks" / "Evaluasi_Representasi_Flashcard.ipynb"
+    st.download_button(
+        "Unduh notebook evaluasi dengan hasil · .ipynb", data=notebook.read_bytes(),
+        file_name=notebook.name, mime="application/x-ipynb+json",
+    )
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Materi modul", primary_count)
+    c2.metric("Rujukan web", web_count)
+    c3.metric("Bab", len(corpus))
+    with st.expander("Representasi yang dibandingkan"):
+        st.table([
+            {"Metode": "TF-IDF", "Representasi": "Vektor bobot kata (sparse)", "Pencocokan": "Cosine similarity"},
+            {"Metode": "MiniLM", "Representasi": "Sentence embedding · 384 dimensi", "Pencocokan": "Cosine similarity"},
+        ])
+    results_path = ROOT / "evaluation" / "evaluasi_metrik.csv"
+    if results_path.is_file():
+        with results_path.open(encoding="utf-8-sig", newline="") as file:
+            scores = [
+                {"Metode": row["Metode"], **{
+                    metric: float(row[metric]) for metric in ("Precision@2", "Recall@2", "MRR@2")
+                }}
+                for row in csv.DictReader(file)
+            ]
+        st.dataframe(scores, hide_index=True)
+        st.bar_chart(scores, x="Metode", y=["Precision@2", "Recall@2", "MRR@2"])
+        if len(scores) == 1:
+            st.caption("Hasil awal untuk TF-IDF. Skor MiniLM akan muncul setelah notebook menjalankan kedua metode.")
+        else:
+            report = json.loads(notebook.read_text(encoding="utf-8"))
+            with st.expander("Analisis hasil per subtopik"):
+                for cell in report["cells"]:
+                    source = "".join(cell.get("source", ""))
+                    if not source.startswith(("K = 2", "wide = details")):
+                        continue
+                    for output in cell.get("outputs", []):
+                        if output["output_type"] == "stream" and output.get("name") == "stdout":
+                            st.code("".join(output["text"]), language=None)
     else:
-        st.caption("Hasil akan tampil setelah notebook evaluasi selesai dijalankan.")
+        st.caption("Jalankan notebook evaluasi untuk menampilkan skor.")
 
 
 def dashboard(corpus, sessions):
@@ -274,7 +307,7 @@ def show_practice(module, state, topics, passages, references, api_key, model):
                 '<p class="card-reminder">Coba jawab pertanyaan terlebih dahulu '
                 'sebelum melihat jawaban.</p>'
             )
-            st.subheader(card["question"])
+            st.html(f'<h3 class="flashcard-question">{escape(card["question"])}</h3>')
             st.write(card["scenario"])
         if st.button(
             "Balik ke pertanyaan" if flipped else "Flip untuk lihat jawaban",
@@ -309,7 +342,8 @@ def lesson(module, passages, state):
         st.caption("Baca ringkasan bab, lalu coba satu studi kasus per kartu.")
     if not api_key:
         st.info("Isi GROQ_API_KEY untuk membuat ringkasan dan kartu.")
-    with st.container(key="lesson_content"):
+    main, overview = st.columns([3, 1])
+    with main, st.container(key="lesson_content"):
         st.subheader("Alur belajar bab ini")
         with st.container(key="lesson_steps"):
             view = st.segmented_control(
@@ -323,17 +357,13 @@ def lesson(module, passages, state):
             show_summary(state, passages, references, api_key, model)
         else:
             show_practice(module, state, topics, passages, references, api_key, model)
-    finished = [topic for topic in topics if state["ratings"].get(topic) == "Paham"]
-    review = [topic for topic in topics if state["ratings"].get(topic) == "Perlu latihan"]
-    remaining = [topic for topic in topics if topic not in state["ratings"]]
-    with st.expander(f"Progres bab · {len(finished)} selesai · {len(review)} perlu latihan"):
-        for title, group in (
-            ("Selesai", finished), ("Perlu latihan", review), ("Belum dicoba", remaining)
-        ):
-            if group:
-                st.markdown(f"**{title} ({len(group)})**")
-            for topic in group:
-                st.caption(topic)
+    with overview, st.container(key="compact_topics"):
+        st.markdown("### Daftar subbab")
+        st.caption(f"{sum(value == 'Paham' for value in state['ratings'].values())} selesai")
+        with st.container(height=310, border=False):
+            for topic in topics:
+                status = state["ratings"].get(topic, "Belum dicoba")
+                st.caption(f"**{topic}** · {status}")
 
 
 st.html('<div class="wordmark"><i>ƒ</i> Flashcard-Agent Belajar</div>')

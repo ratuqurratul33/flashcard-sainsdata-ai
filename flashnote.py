@@ -21,7 +21,7 @@ class Passage:
 
 def load_corpus():
     modules = defaultdict(list)
-    with (ROOT / "dataset_materi_sains_data_500_baris.csv").open(
+    with (ROOT / "data" / "dataset_materi_sains_data_500_baris.csv").open(
         encoding="utf-8-sig", newline=""
     ) as file:
         for row in csv.DictReader(file):
@@ -32,7 +32,7 @@ def load_corpus():
                 )
             )
     by_number = {int(name.split()[1].rstrip(":")): name for name in modules}
-    with (ROOT / "materi_rag_web.csv").open(encoding="utf-8-sig", newline="") as file:
+    with (ROOT / "data" / "materi_rag_web.csv").open(encoding="utf-8-sig", newline="") as file:
         for row in csv.DictReader(file):
             modules[by_number[int(row["modul"])]].append(
                 Passage(row["id"], row["topik"], row["sumber"], row["materi"], row["url"])
